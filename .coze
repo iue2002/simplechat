@@ -1,6 +1,7 @@
 [project]
 sub_id = "421095d7"
 name = "nexus-arena"
+entrypoint = "src/server.ts"
 requires = ["nodejs-24"]
 project_type = "web"
 
