@@ -1,0 +1,6 @@
+{
+  "name": "Nexus Arena",
+  "description": "A collaborative chat and arena platform built with Next.js and Socket.io.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

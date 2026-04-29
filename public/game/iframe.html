@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BananaBread - Cube 2 FPS</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+    canvas { display: block; width: 100%; height: 100%; outline: none; }
+    #loading {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+      display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, #0a0a0f 0%, #1a1a2e 100%);
+      color: #fff; z-index: 9999;
+      flex-direction: column; font-family: 'Segoe UI', monospace;
+    }
+    #loading .logo { font-size: 36px; font-weight: bold; color: #00ff88; margin-bottom: 8px; letter-spacing: 4px; }
+    #loading .sub { color: #666; font-size: 13px; margin-bottom: 24px; }
+    #loading .spinner {
+      width: 48px; height: 48px;
+      border: 3px solid rgba(255,255,255,0.08);
+      border-top-color: #00ff88;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin-bottom: 20px;
+    }
+    #loading .status { color: #aaa; font-size: 14px; min-height: 20px; }
+    #loading .progress-wrap {
+      width: 240px; height: 4px; background: rgba(255,255,255,0.06);
+      border-radius: 2px; margin-top: 14px; overflow: hidden;
+    }
+    #loading .progress-bar {
+      height: 100%; width: 0%; background: #00ff88;
+      transition: width 0.3s; border-radius: 2px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .hidden { display: none !important; }
+
+    /* Start overlay */
+    #start-overlay {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(0,0,0,0.85); z-index: 10000;
+      flex-direction: column; cursor: pointer;
+    }
+    #start-overlay .icon { font-size: 64px; margin-bottom: 16px; }
+    #start-overlay .title { font-size: 28px; font-weight: bold; color: #00ff88; margin-bottom: 8px; }
+    #start-overlay .desc { color: #888; font-size: 14px; margin-bottom: 28px; }
+    #start-btn {
+      padding: 14px 40px; font-size: 17px; font-weight: bold;
+      background: rgba(0,255,136,0.1); border: 2px solid #00ff88;
+      color: #00ff88; border-radius: 10px; cursor: pointer;
+      transition: all 0.2s; font-family: inherit;
+    }
+    #start-btn:hover { background: rgba(0,255,136,0.25); transform: scale(1.05); }
+    #start-overlay .hint { color: #555; font-size: 12px; margin-top: 18px; }
+  </style>
+</head>
+<body>
+  <div id="loading">
+    <div class="logo">NEXUS ARENA</div>
+    <div class="sub">Cube 2 / Sauerbraten Engine</div>
+    <div class="spinner"></div>
+    <div class="status" id="load-status">Initializing...</div>
+    <div class="progress-wrap"><div class="progress-bar" id="progress-bar"></div></div>
+  </div>
+
+  <!-- Scripts: same order as original index_orig.html -->
+  <script async src="js/api.js"></script>
+  <script async src="js/zee.js"></script>
+  <script async src="gl-matrix.js"></script>
+  <script async src="game/setup_low.js"></script>
+  <script async src="game/preload_base.js"></script>
+  <script async src="game/preload_character.js"></script>
+  <script async src="game/preload_low.js"></script>
+
+  <script>
+  // ============================================================
+  //  BananaBread Module Configuration
+  // ============================================================
+
+  // Create canvas early
+  var canvas = document.createElement('canvas');
+  canvas.id = 'canvas';
+  canvas.oncontextmenu = function(e) { e.preventDefault(); };
+  document.body.appendChild(canvas);
+
+  // Status tracking
+  var _loadProgress = 0;
+
+  window.Module = {
+    noInitialRun: true,
+    noExitRuntime: true,
+    doNotQuit: true,
+
+    // Pre-initialize arrays that api.js / zee.js expect
+    preRun: [],
+    postRun: [],
+    arguments: [],
+
+    print: function(t)  { console.log('[BB]', t); },
+    printErr: function(t) {
+      var text = typeof t === 'string' ? t : String(t);
+      if (text.indexOf('exit') >= 0 || text.indexOf('Quit') >= 0) {
+        console.log('[BB] Exit intercepted:', text);
+        return; // Suppress exit messages
+      }
+      console.warn('[BB]', t);
+    },
+
+    canvas: canvas,
+    setStatus: function(text) {
+      console.log('[BB] Status:', text);
+      var statusEl = document.getElementById('load-status');
+      var loadingEl = document.getElementById('loading');
+      if (!statusEl) return;
+      if (text) {
+        statusEl.textContent = text;
+        _loadProgress = Math.min(90, _loadProgress + 5);
+        updateProgress();
+      }
+      if (!text || text.indexOf('Running') >= 0 || text.indexOf('complete') >= 0) {
+        if (loadingEl) loadingEl.classList.add('hidden');
+      }
+    },
+
+    totalDependencies: 0,
+    monitorRunDependencies: function(left) {
+      this.totalDependencies = Math.max(this.totalDependencies, left);
+      var pct = Math.min(95, ((this.totalDependencies - left) / Math.max(1, this.totalDependencies)) * 85 + 10);
+      _loadProgress = pct;
+      updateProgress();
+    },
+
+    desiredWidth: window.innerWidth,
+    desiredHeight: window.innerHeight,
+
+    // Prevent the engine from actually quitting
+    SDL_Quit: function() {
+      console.log('[BB] SDL_Quit blocked - runtime preserved');
+    },
+
+    onRuntimeInitialized: function() {
+      console.log('[BB] Runtime initialized!');
+      showStartOverlay();
+    },
+
+    // Auto-execute config after engine ready
+    autoexec: function() {
+      try {
+        if (!window.BananaBread || !window.BananaBread.execute) return;
+        var ex = window.BananaBread.execute;
+        var name = (window.PLAYER_NAME || 'Player').replace(/[^a-zA-Z0-9_]/g,'_').slice(0,20) || 'Player';
+        ex('name ' + name);
+        ex('sensitivity 10'); ex('fov 90');
+        ex('bind w forward'); ex('bind s backward');
+        ex('bind a left'); ex('bind d right');
+        ex('bind SPACE jump'); ex('bind SHIFT crouch');
+        ex('bind MOUSE1 attack'); ex('bind MOUSE2 altaction');
+        ex('bind r reload');
+        ex('clearconsole');
+      } catch(e) { console.warn('[BB] autoexec error:', e); }
+    },
+
+    postLoadWorld: function() {
+      try {
+        var ex = window.BananaBread?.execute;
+        if (!ex) return;
+        if (typeof Module.tweakDetail === 'function') Module.tweakDetail();
+        ex('sensitivity 10'); ex('fov 90');
+        if (typeof Module.loadDefaultMap === 'function') {
+          Module.loadDefaultMap();
+        } else {
+          ex('sleep 10 [ effic colos ; sleep 20000 [ addbot 50 ] ]');
+        }
+      } catch(e) { console.warn('[BB] postLoadWorld error:', e); }
+    },
+
+    goFullScreen: function() {
+      var el = document.documentElement || document.body;
+      if (el.requestFullscreen) el.requestFullscreen();
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      else if (el.msRequestFullscreen) el.msRequestFullscreen();
+    }
+  };
+
+  function updateProgress() {
+    var bar = document.getElementById('progress-bar');
+    if (bar) bar.style.width = _loadProgress + '%';
+  }
+
+  function showStartOverlay() {
+    var loadingEl = document.getElementById('loading');
+    if (loadingEl) loadingEl.classList.add('hidden');
+
+    var overlay = document.createElement('div');
+    overlay.id = 'start-overlay';
+    overlay.innerHTML =
+      '<div class="icon">🎮</div>' +
+      '<div class="title">Ready to Play</div>' +
+      '<div class="desc">Nexus Arena - Cube 2 FPS Engine</div>' +
+      '<button id="start-btn">▶  START GAME</button>' +
+      '<div class="hint">WASD to move · Mouse to aim · Click to shoot</div>';
+
+    overlay.querySelector('#start-btn').addEventListener('click', function(e) {
+      e.stopPropagation();
+      startGame();
+    });
+    overlay.addEventListener('click', function() {
+      startGame();
+    });
+    document.body.appendChild(overlay);
+  }
+
+  function startGame() {
+    var overlay = document.getElementById('start-overlay');
+    if (overlay) overlay.remove();
+
+    console.log('[BB] === STARTING GAME ===');
+
+    // Focus canvas and lock pointer
+    canvas.focus();
+
+    // Try to lock pointer on first click anywhere
+    var lockPointer = function() {
+      canvas.requestPointerLock();
+      document.removeEventListener('click', lockPointer);
+      document.removeEventListener('touchstart', lockPointer);
+    };
+    document.addEventListener('click', lockPointer);
+    document.addEventListener('touchstart', lockPointer);
+
+    // Start main loop
+    if (Module.callMain && !Module.calledRun) {
+      Module.callMain([]);
+      console.log('[BB] callMain executed!');
+    } else if (Module.calledRun) {
+      console.log('[BB] Main already started, just need interaction');
+    } else {
+      console.warn('[BB] callMain not available yet!');
+    }
+
+    // Notify parent
+    try { window.parent.postMessage({ type: 'game-started' }, '*'); } catch(e) {}
+  }
+
+  // ============================================================
+  //  Load WASM binary first (critical! original flow)
+  // ============================================================
+  console.log('[BB] Loading WASM binary...');
+
+  var wasmXhr = new XMLHttpRequest();
+  wasmXhr.open('GET', 'bb.wasm', true);
+  wasmXhr.responseType = 'arraybuffer';
+  wasmXhr.onload = function() {
+    if (wasmXhr.status === 200 || wasmXhr.status === 0) {
+      Module.wasmBinary = wasmXhr.response;
+      console.log('[BB] WASM loaded (' + (wasmXhr.response.byteLength / 1024 / 1024).toFixed(1) + ' MB), now loading engine...');
+      _loadProgress = 15;
+      updateProgress();
+
+      // Pre-load memory initializer
+      var memXhr = new XMLHttpRequest();
+      memXhr.open('GET', 'bb.html.mem', true);
+      memXhr.responseType = 'arraybuffer';
+      memXhr.onload = function() { console.log('[BB] Memory initializer loaded'); };
+      memXhr.send(null);
+
+      // Now load the main engine script
+      var script = document.createElement('script');
+      script.src = 'bb.js';
+      script.onload = function() {
+        console.log('[BB] Engine script loaded!');
+        _loadProgress = 50;
+        updateProgress();
+      };
+      script.onerror = function(e) {
+        console.error('[BB] Failed to load bb.js!', e);
+        var statusEl = document.getElementById('load-status');
+        if (statusEl) statusEl.textContent = 'ERROR: Failed to load engine!';
+        statusEl.style.color = '#ff3366';
+      };
+      document.body.appendChild(script);
+    } else {
+      console.error('[BB] WASM load failed! Status:', wasmXhr.status);
+      var statusEl = document.getElementById('load-status');
+      if (statusEl) statusEl.textContent = 'ERROR: Failed to download WASM!';
+      statusEl.style.color = '#ff3366';
+    }
+  };
+  wasmXhr.onerror = function() {
+    console.error('[BB] Network error loading WASM!');
+    // Fallback: try without WASM (will use asm.js)
+    var statusEl = document.getElementById('load-status');
+    if (statusEl) statusEl.textContent = 'WASM failed, trying fallback...';
+
+    var script = document.createElement('script');
+    script.src = 'bb.js';
+    document.body.appendChild(script);
+  };
+  wasmXhr.onprogress = function(e) {
+    if (e.lengthComputable) {
+      _loadProgress = 5 + (e.loaded / e.total) * 10;
+      updateProgress();
+    }
+  };
+  wasmXhr.send(null);
+
+  // ============================================================
+  //  integrateWasm - MUST be defined before bb.js finishes
+  //  (copied from original index_orig.html with minor fixes)
+  // ============================================================
+  function integrateWasm(Module) {
+    var asm2wasmImports = {
+      "f64-rem": function(x, y) { return x % y; },
+      "f64-to-int": function(x) { return x | 0; },
+      "debugger": function() { debugger; }
+    };
+    var info = {
+      global: null,
+      env: null,
+      asm2wasm: asm2wasmImports,
+      parent: Module
+    };
+
+    function lookupImport(mod, base) {
+      var lookup = info;
+      if (mod.indexOf(".") < 0) {
+        lookup = (lookup || {})[mod];
+      } else {
+        var parts = mod.split(".");
+        lookup = (lookup || {})[parts[0]];
+        lookup = (lookup || {})[parts[1]];
+      }
+      if (base) lookup = (lookup || {})[base];
+      if (lookup === undefined) {
+        // Don't abort, just warn
+        console.warn('[BB] Bad import lookup: (' + mod + ').' + base);
+        return 0;
+      }
+      return lookup;
+    }
+
+    function mergeMemory(newBuffer) {
+      var oldBuffer = Module["buffer"];
+      if (newBuffer.byteLength < oldBuffer.byteLength) {
+        Module["printErr"]("new buffer in mergeMemory is smaller");
+      }
+      var oldView = new Int8Array(oldBuffer);
+      var newView = new Int8Array(newBuffer);
+      newView.set(oldView);
+      if (typeof updateGlobalBuffer === 'function') updateGlobalBuffer(newBuffer);
+      if (typeof updateGlobalBufferViews === 'function') updateGlobalBufferViews();
+      Module["reallocBuffer"] = function(size) {
+        var old = Module["buffer"];
+        if (wasmJS && wasmJS["asmExports"]) {
+          wasmJS["asmExports"]["__growWasmMemory"](size);
+        }
+        return Module["buffer"] !== old ? Module["buffer"] : null;
+      };
+    }
+
+    var WasmTypes = { none: 0, i32: 1, i64: 2, f32: 3, f64: 4 };
+
+    function applyMappedGlobals() {
+      try {
+        var mappedGlobals = JSON.parse(Module["read"]("bb.wasm.mappedGlobals"));
+        for (var name in mappedGlobals) {
+          var global = mappedGlobals[name];
+          if (!global.import) continue;
+          var value = lookupImport(global.module, global.base);
+          var address = global.address;
+          switch (global.type) {
+            case WasmTypes.i32:   Module["HEAP32"][address >> 2] = value; break;
+            case WasmTypes.f32:  Module["HEAPF32"][address >> 2] = value; break;
+            case WasmTypes.f64:  Module["HEAPF64"][address >> 3] = value; break;
+            default: break;
+          }
+        }
+      } catch(e) {
+        console.warn('[BB] Could not apply mapped globals (non-fatal):', e.message);
+      }
+    }
+
+    if (typeof Wasm !== "object") {
+      console.log('[BB] No WASM support -> falling back to asm.js');
+      Module.usingWasm = false;
+      eval(Module['read']('bb.asm.js'));
+      return;
+    }
+
+    if (!Module["wasmBinary"]) {
+      console.warn('[BB] WASM object exists but no wasmBinary -> falling back to asm.js');
+      Module.usingWasm = false;
+      eval(Module['read']('bb.asm.js'));
+      return;
+    }
+
+    console.log('[BB] Using WASM mode :)');
+    Module.usingWasm = true;
+
+    Module["asm"] = function(global, env, providedBuffer) {
+      var binary;
+      if (typeof ENVIRONMENT_IS_WEB !== 'undefined' && ENVIRONMENT_IS_WEB ||
+          typeof ENVIRONMENT_IS_WORKER !== 'undefined' && ENVIRONMENT_IS_WORKER) {
+        binary = Module["wasmBinary"];
+        console.assert(binary, "on the web, we need the wasm binary to be preloaded");
+        binary = new Uint8Array(binary);
+      } else {
+        binary = Module["readBinary"]("bb.wasm");
+      }
+      info["global"] = { "NaN": NaN, "Infinity": Infinity };
+      info["global.Math"] = global.Math;
+      info["env"] = env;
+      var exports = Wasm.instantiateModule(binary, info).exports;
+      mergeMemory(exports.memory);
+      applyMappedGlobals();
+      return exports;
+    };
+  }
+
+  // Receive player name from parent
+  window.addEventListener('message', function(evt) {
+    if (evt.data && evt.data.type === 'set-player-name' && evt.data.name) {
+      window.PLAYER_NAME = evt.data.name;
+      console.log('[BB] Player name set:', evt.data.name);
+    }
+  });
+
+  // Notify parent that iframe is ready
+  window.addEventListener('DOMContentLoaded', function() {
+    try { window.parent.postMessage({ type: 'iframe-ready' }, '*'); } catch(e) {}
+  });
+
+  </script>
+</body>
+</html>
