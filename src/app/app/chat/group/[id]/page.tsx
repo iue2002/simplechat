@@ -860,7 +860,10 @@ export default function GroupDetailPage({ params }: { params: Promise<{ id: stri
               </button>
 
               {showEmojiPicker && (
-                <div className="absolute bottom-10 left-0 z-30 w-[240px] rounded-xl border border-gray-200 bg-white p-3 shadow-lg">
+                <div 
+                  className="absolute bottom-0 left-0 mb-1 z-[100] w-[240px] rounded-xl border border-gray-200 bg-white p-3 shadow-lg"
+                  onClick={(e) => e.stopPropagation()}
+                >
                   <div className="grid grid-cols-6 gap-2 text-xl">
                     {emojiList.map((emoji) => (
                       <button

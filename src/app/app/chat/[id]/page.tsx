@@ -689,7 +689,10 @@ export default function ChatDetailPage({ params }: { params: Promise<{ id: strin
             <button className="p-1.5 md:p-2 hover:bg-gray-100 rounded-md transition-colors" title="图片" onClick={handleImagePick}><ImageIcon className="w-[18px] h-[18px] md:w-[20px] md:h-[20px]" strokeWidth={1.5} /></button>
 
             {showEmojiPicker && (
-              <div className="absolute bottom-12 left-0 z-30 w-[240px] md:w-[280px] rounded-xl border border-gray-200 bg-white p-2 md:p-3 shadow-lg">
+              <div 
+                className="absolute bottom-0 left-0 mb-1 z-[100] w-[240px] md:w-[280px] rounded-xl border border-gray-200 bg-white p-2 md:p-3 shadow-lg"
+                onClick={(e) => e.stopPropagation()}
+              >
                 <div className="grid grid-cols-6 md:grid-cols-7 gap-1 md:gap-2 text-lg md:text-xl">
                   {emojiList.map((emoji) => (
                     <button
