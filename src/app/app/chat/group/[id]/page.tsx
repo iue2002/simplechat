@@ -184,12 +184,16 @@ export default function GroupDetailPage({ params }: { params: Promise<{ id: stri
     const handleIncomingMessage = (message: Message) => {
       if (message.groupId === resolvedParams.id) {
         setMessages((prev) => {
-          // Deduplicate if we already have an optimistic local version
+          // Strong deduplication: check by ID first
+          if (prev.some(m => m.id === message.id)) return prev;
+          
+          // For own messages, try to find and replace optimistic local version
           if (resolveSenderKey(message.from) === 'me') {
+            // More flexible matching: same content, within 30 seconds
             const localIdx = prev.findIndex(m => 
               m.id.startsWith('local_') && 
               m.content === message.content &&
-              Math.abs(m.timestamp - message.timestamp) < 10000
+              Math.abs(m.timestamp - message.timestamp) < 30000
             );
             if (localIdx !== -1) {
               const next = [...prev];
@@ -197,7 +201,7 @@ export default function GroupDetailPage({ params }: { params: Promise<{ id: stri
               return next;
             }
           }
-          if (prev.some(m => m.id === message.id)) return prev;
+          
           return [...prev, message];
         });
       }
@@ -379,15 +383,16 @@ export default function GroupDetailPage({ params }: { params: Promise<{ id: stri
   const sendAttachment = (attachment: AttachmentContent) => {
     const socket = socketRef.current || getSocket();
     const content = `__ATTACHMENT__${JSON.stringify(attachment)}`;
+    const now = Date.now();
     
     // Optimistic update
     const localMsg: Message = {
-      id: `local_${Date.now()}`,
+      id: `local_${now}_${Math.random().toString(36).slice(2, 7)}`,
       from: user?.username || 'me',
       to: null,
       groupId: resolvedParams.id,
       content,
-      timestamp: Date.now(),
+      timestamp: now,
     };
     setMessages((prev) => [...prev, localMsg]);
 
@@ -428,15 +433,16 @@ export default function GroupDetailPage({ params }: { params: Promise<{ id: stri
 
     const socket = socketRef.current || getSocket();
     const content = inputValue.trim();
+    const now = Date.now();
 
     // Optimistic update
     const localMsg: Message = {
-      id: `local_${Date.now()}`,
+      id: `local_${now}_${Math.random().toString(36).slice(2, 7)}`,
       from: user?.username || 'me',
       to: null,
       groupId: resolvedParams.id,
       content,
-      timestamp: Date.now(),
+      timestamp: now,
     };
     setMessages((prev) => [...prev, localMsg]);
 
@@ -861,7 +867,7 @@ export default function GroupDetailPage({ params }: { params: Promise<{ id: stri
 
               {showEmojiPicker && (
                 <div 
-                  className="absolute bottom-0 left-0 mb-1 z-[100] w-[240px] rounded-xl border border-gray-200 bg-white p-3 shadow-lg"
+                  className="absolute left-0 bottom-full mb-1 z-[100] w-[240px] rounded-xl border border-gray-200 bg-white p-3 shadow-lg"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <div className="grid grid-cols-6 gap-2 text-xl">
