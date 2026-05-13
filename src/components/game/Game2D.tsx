@@ -174,6 +174,10 @@ export default function Game2D({
           targetY: mousePositionRef.current.y,
         });
       }
+      // R 键触发换弹
+      if (e.key === "r" || e.key === "R") {
+        socket.emit("game_reload", { roomId });
+      }
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {

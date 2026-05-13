@@ -70,7 +70,8 @@ export default function GamePlayPage() {
           <p className="font-bold mb-1">Controls:</p>
           <p>WASD - Move</p>
           <p>Mouse - Aim</p>
-          <p>Left Click - Shoot</p>
+          <p>Left Click / Space - Shoot</p>
+          <p>R - Reload</p>
         </div>
     </div>
   );

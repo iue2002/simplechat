@@ -57,6 +57,11 @@ interface GameState {
   enemies: Enemy[];
   wave: number;
   hitEffects: HitEffect[];
+  currentRound: number;
+  roundWinners: string[];
+  matchWinner: string | null;
+  roundStartTime: number;
+  matchesToWin: number;
 }
 
 interface PlayerState {
@@ -67,11 +72,15 @@ interface PlayerState {
   hp: number;
   maxHp: number;
   ammo: number;
+  maxAmmo: number;
   score: number;
   kills: number;
   deaths: number;
   direction: number;
   shooting: boolean;
+  reloading: boolean;
+  reloadEndTime: number;
+  wins: number;
 }
 
 interface Bullet {
@@ -148,6 +157,11 @@ function startGame(roomId: string, gameIO: SocketIOServer) {
     enemies: [],
     wave: 1,
     hitEffects: [],
+    currentRound: 1,
+    roundWinners: [],
+    matchWinner: null,
+    roundStartTime: Date.now(),
+    matchesToWin: 2,
   };
 
   room.players.forEach((playerId, index) => {
@@ -163,16 +177,20 @@ function startGame(roomId: string, gameIO: SocketIOServer) {
         hp: 100,
         maxHp: 100,
         ammo: 30,
+        maxAmmo: 30,
         score: 0,
         kills: 0,
         deaths: 0,
         direction: 0,
         shooting: false,
+        reloading: false,
+        reloadEndTime: 0,
+        wins: 0,
       };
     }
   });
 
-  gameIO.to(`game_${roomId}`).emit('game_started', { roomId });
+  gameIO.to(`game_${roomId}`).emit('game_started', { roomId, currentRound: 1, matchesToWin: 2 });
 }
 
 async function startServer() {
@@ -502,7 +520,7 @@ async function startServer() {
       if (!room || !room.gameState || !room.players.includes(userId)) return;
 
       const player = room.gameState.players[userId];
-      if (!player || player.ammo <= 0) return;
+      if (!player || player.ammo <= 0 || player.reloading) return;
 
       player.ammo--;
       // 计算子弹方向
@@ -517,6 +535,20 @@ async function startServer() {
         damage: 25,
       };
       room.gameState.bullets.push(bullet);
+    });
+
+    // Handle game reload (换子弹)
+    const RELOAD_TIME = 1500; // 1.5秒换弹时间
+    socket.on('game_reload', ({ roomId: targetRoomId }: { roomId: string }) => {
+      console.log('Received game_reload:', { roomId: targetRoomId, userId });
+      const room = gameRooms.get(targetRoomId);
+      if (!room || !room.gameState || !room.players.includes(userId)) return;
+
+      const player = room.gameState.players[userId];
+      if (!player || player.reloading || player.ammo === player.maxAmmo) return;
+
+      player.reloading = true;
+      player.reloadEndTime = Date.now() + RELOAD_TIME;
     });
 
     // ========== CALL SYSTEM ==========
@@ -631,6 +663,8 @@ async function startServer() {
               player.ammo = 30;
               player.x = Math.random() * 1600 + 100;
               player.y = Math.random() * 800 + 100;
+              player.reloading = false;
+              player.reloadEndTime = 0;
               
               const shooter = state.players[bullet.ownerId];
               if (shooter) shooter.kills++;
@@ -686,6 +720,8 @@ async function startServer() {
               tp.ammo = 30;
               tp.x = Math.random() * 1600 + 100;
               tp.y = Math.random() * 800 + 100;
+              tp.reloading = false;
+              tp.reloadEndTime = 0;
             }
           }
         }
@@ -694,6 +730,66 @@ async function startServer() {
       // Update wave
       if (state.enemies.length === 0) {
         state.wave++;
+      }
+
+      // Update reload states
+      const now = Date.now();
+      Object.values(state.players).forEach(player => {
+        if (player.reloading && now >= player.reloadEndTime) {
+          player.reloading = false;
+          player.ammo = player.maxAmmo;
+          player.reloadEndTime = 0;
+        }
+      });
+
+      // Check round end (3局2胜 - 波次制)
+      // 回合结束条件：敌人数量达到一定波次后，检查玩家存活情况
+      const players = Object.values(state.players);
+      const playersAlive = players.filter(p => p.hp > 0);
+      
+      // 回合结束判定：如果只有一个玩家存活（其他人都死亡达到一定次数）或波次达到一定数量
+      // 这里简化为：每10波敌人清空后判定一回合
+      if (state.wave > 0 && state.wave % 10 === 0) {
+        // 检查是否有玩家已经赢得比赛
+        const matchWinner = players.find(p => p.wins >= state.matchesToWin);
+        if (matchWinner) {
+          state.matchWinner = matchWinner.id;
+          room.status = 'ended';
+          io.to(`game_${roomId}`).emit('match_ended', {
+            winner: matchWinner.username,
+            winnerId: matchWinner.id,
+            wins: matchWinner.wins
+          });
+          return;
+        }
+        
+        // 判定本回合胜者（波次结束时存活的玩家获得本回合胜利）
+        if (playersAlive.length > 0) {
+          const roundWinner = playersAlive[0];
+          roundWinner.wins++;
+          state.roundWinners.push(roundWinner.id);
+          state.currentRound++;
+          state.wave = 1; // 重置波次
+          state.enemies = [];
+          
+          // 重置所有玩家位置
+          players.forEach((p, idx) => {
+            p.hp = p.maxHp;
+            p.ammo = p.maxAmmo;
+            p.x = 100 + (idx % 2) * 600;
+            p.y = 100 + Math.floor(idx / 2) * 400;
+            p.reloading = false;
+            p.reloadEndTime = 0;
+          });
+          
+          io.to(`game_${roomId}`).emit('round_ended', {
+            roundWinner: roundWinner.username,
+            roundWinnerId: roundWinner.id,
+            currentRound: state.currentRound,
+            wins: roundWinner.wins,
+            matchesToWin: state.matchesToWin
+          });
+        }
       }
 
       // Update hit effects (remove expired ones)
