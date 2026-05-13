@@ -676,8 +676,9 @@ async function startServer() {
         return true;
       });
 
-      // Spawn enemies
-      if (state.enemies.length < 5 + state.wave * 2) {
+      // Spawn enemies (限制最大数量)
+      const maxEnemies = Math.min(10, 5 + state.wave * 2); // 最多10个敌人
+      if (state.enemies.length < maxEnemies) {
         const types: Array<'basic' | 'fast' | 'tank'> = ['basic', 'basic', 'fast', 'tank'];
         const type = types[Math.floor(Math.random() * types.length)];
         const enemy: Enemy = {
@@ -798,7 +799,7 @@ async function startServer() {
       // Broadcast game state
       io.to(`game_${roomId}`).emit('game_state', state);
     });
-  }, 1000 / 60);
+  }, 1000 / 30); // 30 FPS 降低服务器负载
 
 
 

@@ -238,7 +238,7 @@ export default function Game2D({
           });
         }
       }
-    }, 1000 / 60);
+    }, 1000 / 30); // 30 FPS 匹配服务器
 
     // 清理函数
     return () => {
