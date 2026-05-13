@@ -174,10 +174,6 @@ export default function Game2D({
           targetY: mousePositionRef.current.y,
         });
       }
-      // R 键触发换弹
-      if (e.key === "r" || e.key === "R") {
-        socket.emit("game_reload", { roomId });
-      }
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
@@ -238,7 +234,7 @@ export default function Game2D({
           });
         }
       }
-    }, 1000 / 30); // 30 FPS 匹配服务器
+    }, 1000 / 60);
 
     // 清理函数
     return () => {
