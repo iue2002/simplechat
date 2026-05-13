@@ -692,29 +692,6 @@ export default function ChatDetailPage({ params }: { params: Promise<{ id: strin
             <button className="p-1.5 md:p-2 hover:bg-gray-100 rounded-md transition-colors" title="截图" onClick={handleScreenshot}><Scissors className="w-[18px] h-[18px] md:w-[20px] md:h-[20px]" strokeWidth={1.5} /></button>
             <button className="p-1.5 md:p-2 hover:bg-gray-100 rounded-md transition-colors" title="文件" onClick={handleFilePick}><Folder className="w-[18px] h-[18px] md:w-[20px] md:h-[20px]" strokeWidth={1.5} /></button>
             <button className="p-1.5 md:p-2 hover:bg-gray-100 rounded-md transition-colors" title="图片" onClick={handleImagePick}><ImageIcon className="w-[18px] h-[18px] md:w-[20px] md:h-[20px]" strokeWidth={1.5} /></button>
-
-            {showEmojiPicker && (
-              <div 
-                className="absolute left-0 bottom-full mb-1 z-[100] w-[240px] md:w-[280px] rounded-xl border border-gray-200 bg-white p-2 md:p-3 shadow-lg"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div className="grid grid-cols-6 md:grid-cols-7 gap-1 md:gap-2 text-lg md:text-xl">
-                  {emojiList.map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      className="rounded-md p-1.5 md:p-2 hover:bg-gray-100 transition-colors"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        insertEmoji(emoji);
-                      }}
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
         </div>
         
@@ -748,6 +725,30 @@ export default function ChatDetailPage({ params }: { params: Promise<{ id: strin
           </Button>
         </div>
       </div>
+
+      {/* Emoji Picker - Fixed position outside overflow container */}
+      {showEmojiPicker && (
+        <div 
+          className="fixed bottom-[72px] left-1/2 -translate-x-1/2 z-[100] w-[280px] md:w-[320px] rounded-xl border border-gray-200 bg-white p-3 md:p-4 shadow-2xl"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="grid grid-cols-6 md:grid-cols-7 gap-1 md:gap-2 text-xl">
+            {emojiList.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                className="rounded-md p-2 hover:bg-gray-100 transition-colors"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  insertEmoji(emoji);
+                }}
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <input ref={fileInputRef} type="file" className="hidden" onChange={(e) => handleFileSelection(e, 'file')} />
       <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={(e) => handleFileSelection(e, 'image')} />

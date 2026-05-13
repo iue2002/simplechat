@@ -864,29 +864,6 @@ export default function GroupDetailPage({ params }: { params: Promise<{ id: stri
               <button className="p-1.5 hover:bg-secondary hover:text-foreground rounded-md transition-colors" title="图片" onClick={handleImagePick}>
                 <ImageIcon className="w-[18px] h-[18px]" />
               </button>
-
-              {showEmojiPicker && (
-                <div 
-                  className="absolute left-0 bottom-full mb-1 z-[100] w-[240px] rounded-xl border border-gray-200 bg-white p-3 shadow-lg"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <div className="grid grid-cols-6 gap-2 text-xl">
-                    {emojiList.map((emoji) => (
-                      <button
-                        key={emoji}
-                        type="button"
-                        className="rounded-md p-2 hover:bg-gray-100 transition-colors"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          insertEmoji(emoji);
-                        }}
-                      >
-                        {emoji}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
           </div>
 
@@ -915,6 +892,30 @@ export default function GroupDetailPage({ params }: { params: Promise<{ id: stri
             </Button>
           </div>
         </div>
+
+        {/* Emoji Picker - Fixed position outside overflow container */}
+        {showEmojiPicker && (
+          <div 
+            className="fixed bottom-[72px] left-1/2 -translate-x-1/2 z-[100] w-[280px] md:w-[320px] rounded-xl border border-gray-200 bg-white p-3 md:p-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="grid grid-cols-6 gap-2 text-xl">
+              {emojiList.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  className="rounded-md p-2 hover:bg-gray-100 transition-colors"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    insertEmoji(emoji);
+                  }}
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="hidden lg:flex w-64 border-l border-border/50 bg-card/30 flex-col">
